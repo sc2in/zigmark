@@ -8,8 +8,8 @@ const tst = std.testing;
 const mem = std.mem;
 
 const AST = @import("ast.zig");
-const Parser = @import("parser.zig");
 const Frontmatter = @import("frontmatter.zig");
+const Parser = @import("parser.zig");
 const html = @import("renderers/html.zig");
 const typst = @import("renderers/typst.zig");
 
@@ -178,8 +178,8 @@ test "security: deep inline link nesting returns NestingTooDeep" {
 test "security: oversized input returns InputTooLarge" {
     var p = Parser.init();
     p.max_input_bytes = 64;
-    const big = "a" ** 128;
-    try tst.expectError(error.InputTooLarge, p.parseMarkdown(tst.allocator, big));
+    const big: [128]u8 = @splat('a');
+    try tst.expectError(error.InputTooLarge, p.parseMarkdown(tst.allocator, &big));
 }
 
 test "security: input size cap of 0 disables the limit" {

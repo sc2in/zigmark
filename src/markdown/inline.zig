@@ -24,7 +24,7 @@ pub const Options = struct {
 // Comptime truth-table: O(1) ASCII punctuation test — single array load,
 // no branch chain.  Encodes the same set as the original four-range check.
 const ascii_punct_table: [256]bool = blk: {
-    var t = [_]bool{false} ** 256;
+    var t: [256]bool = @splat(false);
     var c: u9 = '!';
     while (c <= '/') : (c += 1) t[c] = true; // ! " # $ % & ' ( ) * + , - . /
     c = ':';
@@ -43,7 +43,7 @@ fn isAsciiPunct(c: u8) bool {
 // Break-char tables for the inline plain-text scan.  One array load replaces
 // 9-10 comparisons per character in the hottest loop in the parser.
 const inline_break_cm: [256]bool = blk: {
-    var t = [_]bool{false} ** 256;
+    var t: [256]bool = @splat(false);
     for ("*_~[!`<\\\n") |c| t[c] = true;
     break :blk t;
 };
@@ -562,7 +562,7 @@ const bmp_punct_bitset: [8192]u8 = blk: {
     // The bitset iterates over every BMP codepoint in each unicode range.
     // Total iterations are ~10 000 — raise the quota from the default of 1000.
     @setEvalBranchQuota(200_000);
-    var bs = [_]u8{0} ** 8192;
+    var bs: [8192]u8 = @splat(0);
     const UR = @import("unicode_ranges.zig");
     for (UR.ranges) |r| {
         if (r[0] > 0xFFFF) continue; // supplementary-only range

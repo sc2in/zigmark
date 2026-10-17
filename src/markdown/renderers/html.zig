@@ -119,7 +119,7 @@ fn writeUrlEncoded(writer: anytype, s: []const u8) !void {
 /// Comptime-generated lookup table for ASCII punctuation characters.
 /// Branchless O(1) check instead of 4 range comparisons.
 const ascii_punct_table = blk: {
-    var table = [_]bool{false} ** 128;
+    var table: [128]bool = @splat(false);
     for (0..128) |i| {
         const c: u8 = @intCast(i);
         table[i] = (c >= '!' and c <= '/') or (c >= ':' and c <= '@') or
@@ -201,7 +201,7 @@ fn writeEscapedWithBackslash(writer: anytype, s: []const u8) !void {
 
 /// Comptime-generated lookup table for hex digit detection.
 const hex_digit_table = blk: {
-    var table = [_]bool{false} ** 128;
+    var table: [128]bool = @splat(false);
     for ('0'..'9' + 1) |i| table[i] = true;
     for ('a'..'f' + 1) |i| table[i] = true;
     for ('A'..'F' + 1) |i| table[i] = true;
