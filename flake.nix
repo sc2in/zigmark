@@ -2,45 +2,40 @@
   description = "ZigMark - Simple markdown processing for zig";
 
   inputs = {
-    nixpkgs.url = "https://flakehub.com/f/NixOS/nixpkgs/0.1.*.tar.gz";
     zig2nix.url = "https://flakehub.com/f/Cloudef/zig2nix/0.1.*.tar.gz";
   };
 
   outputs = {
     self,
-    nixpkgs,
     zig2nix,
     ...
   }: let
-    # Systems to generate outputs for
-    supportedSystems = ["x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin"];
-    forAllSystems = f: nixpkgs.lib.genAttrs supportedSystems f;
-    # Version is system-independent; shared by packages and checks.
+    zigVersion = "0.17.0";
     version = self.shortRev or self.dirtyShortRev or "dev";
-  in {
-    # For omnix CI: expose checks only for the system requested by OM_SYSTEM
-    # (fallback to NIX_SYSTEM). If neither is set, omit om.checks to avoid
-    # cross-platform evaluation failures during pure flake eval.
-    om.checks = let
-      om_system = builtins.getEnv "OM_SYSTEM";
-      nix_system = builtins.getEnv "NIX_SYSTEM";
-      system =
-        if om_system != ""
-        then om_system
-        else nix_system;
-    in
-      if system != ""
-      then {"${system}" = self.checks.${system};}
-      else {};
+    flake-utils = zig2nix.inputs.flake-utils;
+  in
+    with builtins; (flake-utils.lib.eachDefaultSystem (system: let
+      env = zig2nix.outputs.zig-env.${system} {
+        zig = zig2nix.outputs.packages.${system}."zig-${(replaceStrings ["."] ["_"] zigVersion)}";
+        zls = env.pkgs.zls; #zig2nix.outputs.packages.${system}."zls-${(replaceStrings ["."] ["_"] zigVersion)}";
+      };
+    in {
+      # For omnix CI: expose checks only for the system requested by OM_SYSTEM
+      # (fallback to NIX_SYSTEM). If neither is set, omit om.checks to avoid
+      # cross-platform evaluation failures during pure flake eval.
+      om.checks = let
+        om_system = builtins.getEnv "OM_SYSTEM";
+        nix_system = builtins.getEnv "NIX_SYSTEM";
+        system =
+          if om_system != ""
+          then om_system
+          else nix_system;
+      in
+        if system != ""
+        then {"${system}" = self.checks.${system};}
+        else {};
 
-    packages = forAllSystems (
-      system: let
-        # Use the pre-built Zig from nixpkgs (on the public binary cache)
-        # instead of letting zig2nix build its own.
-        env = zig2nix.outputs.zig-env.${system} {zig = nixpkgs.legacyPackages.${system}.zig;};
-        pkgs = nixpkgs.legacyPackages.${system};
-        lib = pkgs.lib;
-
+      packages = let
         # Only include files that affect the build output so that changes to
         # README, flake.nix, examples/, docs/ etc. don't bust the Nix cache.
         buildSrc = lib.fileset.toSource {
@@ -91,48 +86,45 @@
           '';
           meta.description = "zigmark static site (playground + docs) for zigmark.sc2.in";
         });
-      }
-    );
+      };
 
-    # `nix flake check` / omnix ci — runs `zig build test` + `zig build fuzz` + `zig build wasm`
-    checks = forAllSystems (system: {
-      test = self.packages.${system}.default.overrideAttrs (old: {
-        pname = "zigmark-test";
-        buildPhase = "zig build test -Dversion=${version}";
-        installPhase = "touch $out";
-        meta = (old.meta or {}) // {description = "Run zig build test — unit tests + CommonMark spec + GFM spec";};
-      });
-      # Fuzz smoke: compile every fuzz target and run each once so the harness
-      # cannot silently rot (coverage-guided runs still use `zig build fuzz --fuzz`).
-      fuzz = self.packages.${system}.default.overrideAttrs (old: {
-        pname = "zigmark-fuzz-smoke";
-        buildPhase = "zig build fuzz -Dversion=${version}";
-        installPhase = "touch $out";
-        meta = (old.meta or {}) // {description = "Run zig build fuzz smoke — each fuzz target once";};
-      });
-      # Formatting gate. Deliberate hand-alignment is preserved with
-      # `// zig fmt: off` / `// zig fmt: on` guards, so this stays green.
-      fmt = self.packages.${system}.default.overrideAttrs (old: {
-        pname = "zigmark-fmt-check";
-        buildPhase = "zig fmt --check build.zig src examples";
-        installPhase = "touch $out";
-        meta = (old.meta or {}) // {description = "Run zig fmt --check";};
-      });
-      wasm = self.packages.${system}.default.overrideAttrs (old: {
-        pname = "zigmark-wasm-check";
-        buildPhase = "zig build wasm -Dversion=${version}";
-        installPhase = ''
-          mkdir -p $out
-          install -m644 zig-out/wasm/zigmark.wasm $out/
-        '';
-        meta = (old.meta or {}) // {description = "Build WASM module and verify zigmark.wasm is produced";};
-      });
-    });
+      # `nix flake check` / omnix ci — runs `zig build test` + `zig build fuzz` + `zig build wasm`
+      checks = {
+        test = self.packages.${system}.default.overrideAttrs (old: {
+          pname = "zigmark-test";
+          buildPhase = "zig build test -Dversion=${version}";
+          installPhase = "touch $out";
+          meta = (old.meta or {}) // {description = "Run zig build test — unit tests + CommonMark spec + GFM spec";};
+        });
+        # Fuzz smoke: compile every fuzz target and run each once so the harness
+        # cannot silently rot (coverage-guided runs still use `zig build fuzz --fuzz`).
+        fuzz = self.packages.${system}.default.overrideAttrs (old: {
+          pname = "zigmark-fuzz-smoke";
+          buildPhase = "zig build fuzz -Dversion=${version}";
+          installPhase = "touch $out";
+          meta = (old.meta or {}) // {description = "Run zig build fuzz smoke — each fuzz target once";};
+        });
+        # Formatting gate. Deliberate hand-alignment is preserved with
+        # `// zig fmt: off` / `// zig fmt: on` guards, so this stays green.
+        fmt = self.packages.${system}.default.overrideAttrs (old: {
+          pname = "zigmark-fmt-check";
+          buildPhase = "zig fmt --check build.zig src examples";
+          installPhase = "touch $out";
+          meta = (old.meta or {}) // {description = "Run zig fmt --check";};
+        });
+        wasm = self.packages.${system}.default.overrideAttrs (old: {
+          pname = "zigmark-wasm-check";
+          buildPhase = "zig build wasm -Dversion=${version}";
+          installPhase = ''
+            mkdir -p $out
+            install -m644 zig-out/wasm/zigmark.wasm $out/
+          '';
+          meta = (old.meta or {}) // {description = "Build WASM module and verify zigmark.wasm is produced";};
+        });
+      };
 
-    devShells = forAllSystems (
-      system: let
-        pkgs = nixpkgs.legacyPackages.${system};
-        env = zig2nix.outputs.zig-env.${system} {zig = pkgs.zig;};
+      devShells = let
+        pkgs = env.pkgs;
         benchmark = pkgs.writeShellApplication {
           name = "benchmark";
           meta.description = "Quick hyperfine benchmark of zigmark across all release modes";
@@ -196,14 +188,11 @@
             fi
           '';
         };
-      }
-    );
+      };
 
-    # Convenience: `nix run .` executes the built binary
-    apps = forAllSystems (
-      system: let
-        pkgs = nixpkgs.legacyPackages.${system};
-        env = zig2nix.outputs.zig-env.${system} {zig = pkgs.zig;};
+      # Convenience: `nix run .` executes the built binary
+      apps = let
+        pkgs = env.zig;
       in {
         default = {
           type = "app";
@@ -558,7 +547,6 @@
           program = "${bump-app}/bin/zigmark-bump";
           meta.description = "Bump version in build.zig.zon and roll the CHANGELOG for a release";
         };
-      }
-    );
-  };
+      };
+    }));
 }

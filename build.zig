@@ -17,7 +17,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
 
-    const yaml = b.dependency("yaml", .{
+    const yaml = b.dependency("zig_yaml", .{
         .target = target,
         .optimize = optimize,
     });
@@ -56,8 +56,8 @@ pub fn build(b: *std.Build) void {
     };
     options.addOption([]const u8, "version", version);
     // Add the spec file paths as build options
-    options.addOption([]const u8, "spec_file_path", spec_txt_path.getPath(b));
-    options.addOption([]const u8, "gfm_spec_file_path", gfm_spec_txt_path.getPath(b));
+    options.addOption([]const u8, "spec_file_path", spec_txt_path.getDisplayName());
+    options.addOption([]const u8, "gfm_spec_file_path", gfm_spec_txt_path.getDisplayName());
 
     const zigmark = b.addModule("zigmark", .{
         .root_source_file = b.path("src/root.zig"),
@@ -132,9 +132,7 @@ pub fn build(b: *std.Build) void {
     const run_cmd = b.addRunArtifact(exe);
     run_step.dependOn(&run_cmd.step);
     run_cmd.step.dependOn(b.getInstallStep());
-    if (b.args) |args| {
-        run_cmd.addArgs(args);
-    }
+    run_cmd.addPassthruArgs();
     const mod_tests = b.addTest(.{
         .root_module = zigmark,
     });
@@ -196,22 +194,22 @@ pub fn build(b: *std.Build) void {
     // GFM summary runs after CommonMark so output is sequential.
     const spec_step = b.step("spec", "Run CommonMark + GFM spec tests side by side (GFM supersedes)");
     const spec_cmark_summary = b.addRunArtifact(spec_exe);
-    spec_cmark_summary.addArgs(&.{ "--summary", "--spec", spec_txt_path.getPath(b) });
+    spec_cmark_summary.addArgs(&.{ "--summary", "--spec", spec_txt_path.getDisplayName() });
     const spec_gfm_summary = b.addRunArtifact(spec_exe);
-    spec_gfm_summary.addArgs(&.{ "--summary", "--gfm", "--spec", gfm_spec_txt_path.getPath(b) });
+    spec_gfm_summary.addArgs(&.{ "--summary", "--gfm", "--spec", gfm_spec_txt_path.getDisplayName() });
     spec_gfm_summary.step.dependOn(&spec_cmark_summary.step);
     spec_step.dependOn(&spec_gfm_summary.step);
 
     // ── zig build cmark ───────────────────────────────────────────────────────
     const cmark_step = b.step("cmark", "Run CommonMark spec tests (summary table)");
     const cmark_summary = b.addRunArtifact(spec_exe);
-    cmark_summary.addArgs(&.{ "--summary", "--spec", spec_txt_path.getPath(b) });
+    cmark_summary.addArgs(&.{ "--summary", "--spec", spec_txt_path.getDisplayName() });
     cmark_step.dependOn(&cmark_summary.step);
 
     // zig build cmark-verbose -- all CommonMark tests with failure details
     const cmark_verbose_step = b.step("cmark-verbose", "Run all CommonMark spec tests with failure details");
     const cmark_verbose = b.addRunArtifact(spec_exe);
-    cmark_verbose.addArgs(&.{ "--verbose", "--spec", spec_txt_path.getPath(b) });
+    cmark_verbose.addArgs(&.{ "--verbose", "--spec", spec_txt_path.getDisplayName() });
     cmark_verbose_step.dependOn(&cmark_verbose.step);
 
     // Per-section steps: zig build cmark-atx, cmark-emphasis, etc.
@@ -241,20 +239,20 @@ pub fn build(b: *std.Build) void {
     inline for (section_defs) |def| {
         const step = b.step("cmark-" ++ def[0], def[2]);
         const run = b.addRunArtifact(spec_exe);
-        run.addArgs(&.{ "--section", def[1], "--verbose", "--spec", spec_txt_path.getPath(b) });
+        run.addArgs(&.{ "--section", def[1], "--verbose", "--spec", spec_txt_path.getDisplayName() });
         step.dependOn(&run.step);
     }
 
     // ── zig build gfm ─────────────────────────────────────────────────────────
     const gfm_step = b.step("gfm", "Run GFM extension spec tests (summary table)");
     const gfm_summary = b.addRunArtifact(spec_exe);
-    gfm_summary.addArgs(&.{ "--summary", "--gfm", "--spec", gfm_spec_txt_path.getPath(b) });
+    gfm_summary.addArgs(&.{ "--summary", "--gfm", "--spec", gfm_spec_txt_path.getDisplayName() });
     gfm_step.dependOn(&gfm_summary.step);
 
     // zig build gfm-verbose -- all GFM extension tests with failure details
     const gfm_verbose_step = b.step("gfm-verbose", "Run all GFM extension spec tests with failure details");
     const gfm_verbose = b.addRunArtifact(spec_exe);
-    gfm_verbose.addArgs(&.{ "--verbose", "--gfm", "--spec", gfm_spec_txt_path.getPath(b) });
+    gfm_verbose.addArgs(&.{ "--verbose", "--gfm", "--spec", gfm_spec_txt_path.getDisplayName() });
     gfm_verbose_step.dependOn(&gfm_verbose.step);
 
     // Per-extension steps: zig build gfm-tables, gfm-strikethrough, etc.
@@ -269,7 +267,7 @@ pub fn build(b: *std.Build) void {
     inline for (gfm_section_defs) |def| {
         const step = b.step(def[0], def[2]);
         const run = b.addRunArtifact(spec_exe);
-        run.addArgs(&.{ "--section", def[1], "--verbose", "--spec", gfm_spec_txt_path.getPath(b) });
+        run.addArgs(&.{ "--section", def[1], "--verbose", "--spec", gfm_spec_txt_path.getDisplayName() });
         step.dependOn(&run.step);
     }
 
@@ -277,9 +275,9 @@ pub fn build(b: *std.Build) void {
     // Use --quiet: silent on full pass; dumps the table only on a regression.
     // The verbose summary table is reserved for `zig build spec`.
     const spec_check_cmark = b.addRunArtifact(spec_exe);
-    spec_check_cmark.addArgs(&.{ "--quiet", "--spec", spec_txt_path.getPath(b) });
+    spec_check_cmark.addArgs(&.{ "--quiet", "--spec", spec_txt_path.getDisplayName() });
     const spec_check_gfm = b.addRunArtifact(spec_exe);
-    spec_check_gfm.addArgs(&.{ "--quiet", "--gfm", "--spec", gfm_spec_txt_path.getPath(b) });
+    spec_check_gfm.addArgs(&.{ "--quiet", "--gfm", "--spec", gfm_spec_txt_path.getDisplayName() });
     spec_check_gfm.step.dependOn(&spec_check_cmark.step);
     test_step.dependOn(&spec_check_gfm.step);
 
@@ -293,10 +291,10 @@ pub fn build(b: *std.Build) void {
         std.builtin.OptimizeMode,
         "wasm-optimize",
         "Optimization for WASM target (default: ReleaseFast)",
-    ) orelse .ReleaseFast;
+    ) orelse .fast;
 
     const wasm_tomlz = b.dependency("tomlz", .{ .target = wasm_target, .optimize = wasm_optimize });
-    const wasm_yaml = b.dependency("yaml", .{ .target = wasm_target, .optimize = wasm_optimize });
+    const wasm_yaml = b.dependency("zig_yaml", .{ .target = wasm_target, .optimize = wasm_optimize });
     const wasm_mvzr = b.dependency("mvzr", .{ .target = wasm_target, .optimize = wasm_optimize });
     const wasm_mecha = b.dependency("mecha", .{});
     const wasm_pozeiden_module = if (b.lazyDependency("pozeiden", .{
